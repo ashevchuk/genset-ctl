@@ -1222,6 +1222,7 @@ void ui_init(void) {
 // run/stop pair, which only knows idle vs everything else.
 static void gen_state_label(const GenData &d, const char **text, lv_color_t *col) {
     static char cooldown_buf[20];
+    static char warmup_buf[20];
     const char *s = d.state;
     if (s[0] == '\0') {
         if (d.running)      { *text = "RUNNING";  *col = COL_GREEN; }
@@ -1229,7 +1230,10 @@ static void gen_state_label(const GenData &d, const char **text, lv_color_t *col
         else                { *text = "STANDBY";  *col = COL_ORANGE; }
         return;
     }
-    if (!strcmp(s, "running")) {
+    if (!strcmp(s, "running") && d.warmup_left) {
+        snprintf(warmup_buf, sizeof(warmup_buf), "WARM-UP %us", (unsigned)d.warmup_left);
+        *text = warmup_buf; *col = COL_ORANGE;
+    } else if (!strcmp(s, "running")) {
         *text = "RUNNING"; *col = COL_GREEN;
     } else if (!strcmp(s, "cooldown")) {
         if (d.cooldown_left) {

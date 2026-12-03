@@ -143,6 +143,17 @@ static void fill_entry(JsonObjectConst ev, uint32_t now_ts, JournalEntry *e) {
         fmt_dur(ev["elapsed_s"] | 0UL, dur, sizeof(dur));
         snprintf(e->text, sizeof(e->text), "back to running after %s, from %s",
                  dur, (const char *)(ev["source"] | "?"));
+    } else if (strcmp(type, "warmup_done") == 0) {
+        strlcpy(e->type, "WARM UP", sizeof(e->type));
+        e->sev = JSEV_START;
+        fmt_dur(ev["elapsed_s"] | 0UL, dur, sizeof(dur));
+        const char *reason = ev["reason"] | "?";
+        if (ev["head_temp"].is<float>()) {
+            snprintf(e->text, sizeof(e->text), "load on after %s (%s), %.0f°C",
+                     dur, reason, (double)(ev["head_temp"] | 0.0f));
+        } else {
+            snprintf(e->text, sizeof(e->text), "load on after %s (%s), no temp", dur, reason);
+        }
     } else if (strcmp(type, "emergency_stop") == 0) {
         strlcpy(e->type, "EMERG", sizeof(e->type));
         e->sev = JSEV_ALARM;

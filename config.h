@@ -37,6 +37,9 @@ struct TimingConfig_t {
     float    cooldown_temp_c;          // head_temp above which cooldown starts, and at/below which it ends
     uint32_t cooldown_min_s;           // minimum cooldown run before the temperature may end it
     uint32_t cooldown_max_s;           // hard cap on the cooldown run
+    bool     warmup_enabled;           // delay the automatic load relay on entering RUNNING until the head warms up
+    float    warmup_temp_c;            // head_temp at/above which the load is connected
+    uint32_t warmup_max_s;             // hard cap on the warm-up; also the wait when head_temp is invalid
 };
 extern TimingConfig_t g_timing_config;
 

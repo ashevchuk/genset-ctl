@@ -268,6 +268,7 @@ static void on_state(const EspNowStatePkt &p, int rssi) {
     g_gen.stopped         = !working;
     strlcpy(g_gen.state, st, sizeof(g_gen.state));
     g_gen.cooldown_left   = 0;
+    g_gen.warmup_left     = 0;
     g_gen.choke           = reg_bit(p.reg_outputs, REG_CHOKE);
     g_gen.fuel_pump       = reg_bit(p.reg_outputs, REG_FUEL_PUMP);
     g_gen.eco_mode        = reg_bit(p.reg_outputs, REG_ECO_MODE);

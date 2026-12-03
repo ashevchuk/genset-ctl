@@ -817,6 +817,7 @@ const char *fram_log_type_name(uint8_t type) {
         case FLOG_EV_STOPPED:        return "stopped";
         case FLOG_EV_EMERGENCY_STOP: return "emergency_stop";
         case FLOG_EV_COOLDOWN_CANCEL: return "cooldown_cancel";
+        case FLOG_EV_WARMUP_DONE:    return "warmup_done";
         case FLOG_EV_CHARGE_START:   return "charge_start";
         case FLOG_EV_CHARGE_STOP:    return "charge_stop";
         case FLOG_EV_ERROR:          return "error";
@@ -837,6 +838,7 @@ const char *fram_log_group_name(uint8_t type) {
         case FLOG_EV_STOP_REQUEST:
         case FLOG_EV_STOPPED:
         case FLOG_EV_COOLDOWN_CANCEL:
+        case FLOG_EV_WARMUP_DONE:
             return "engine";
         case FLOG_EV_START_FAIL:
         case FLOG_EV_EMERGENCY_STOP:
@@ -909,6 +911,15 @@ static const char *sensor_fail_name(uint8_t s) {
     switch (s) {
         case FLOG_SENSOR_MCP9600: return "mcp9600";
         case FLOG_SENSOR_INA233:  return "ina233";
+        default:                  return "unknown";
+    }
+}
+
+static const char *warmup_reason_name(uint8_t r) {
+    switch (r) {
+        case FLOG_WARMUP_TEMP:    return "temp";
+        case FLOG_WARMUP_TIMEOUT: return "timeout";
+        case FLOG_WARMUP_MANUAL:  return "manual";
         default:                  return "unknown";
     }
 }
@@ -1012,6 +1023,13 @@ int fram_log_record_json(const FramLogRecord *r, char *buf, size_t n) {
             APPEND(",\"source\":\"%s\",\"elapsed_s\":%u,\"head_temp\":%.1f",
                    source_name(r->d.cooldown_cancel.source), r->d.cooldown_cancel.elapsed_s,
                    (double)r->d.cooldown_cancel.head_temp);
+            break;
+        case FLOG_EV_WARMUP_DONE:
+            APPEND(",\"reason\":\"%s\",\"elapsed_s\":%u",
+                   warmup_reason_name(r->d.warmup_done.reason), r->d.warmup_done.elapsed_s);
+            if (r->d.warmup_done.head_temp_valid) {
+                APPEND(",\"head_temp\":%.1f", (double)r->d.warmup_done.head_temp);
+            }
             break;
         case FLOG_EV_EMERGENCY_STOP:
             APPEND(",\"reason\":\"%s\",\"inputs\":%u,\"head_temp\":%.1f,"

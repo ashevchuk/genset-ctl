@@ -100,6 +100,7 @@ static void onWSEvent(WStype_t type, uint8_t *payload, size_t length) {
             const char *st = val["STATE"] | "";
             strlcpy(g_gen.state, st, sizeof(g_gen.state));
             g_gen.cooldown_left  = (uint16_t)(val["COOLDOWN_LEFT"] | 0);
+            g_gen.warmup_left    = (uint16_t)(val["WARMUP_LEFT"] | 0);
         }
         if (!dt.isNull()) {
             g_gen.uptime = dt["UPTIME"] | (uint32_t)0;

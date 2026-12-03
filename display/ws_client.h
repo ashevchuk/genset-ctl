@@ -23,6 +23,9 @@ struct GenData {
     // Upper bound in seconds while state is "cooldown" (value.COOLDOWN_LEFT),
     // 0 otherwise or when the source (ESP-NOW) does not carry it.
     uint16_t cooldown_left;
+    // Upper bound in seconds while "running" still holds the load off for
+    // the warm-up (value.WARMUP_LEFT), 0 otherwise or over ESP-NOW.
+    uint16_t warmup_left;
 
     // Outputs
     bool choke;

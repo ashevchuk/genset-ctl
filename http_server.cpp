@@ -17,6 +17,7 @@
 #include <lwip/sockets.h>
 #include "debug.h"
 #include <esp_system.h>
+#include <errno.h>
 #include <map>
 #include <esp_http_server.h>
 #include <esp_ota_ops.h>
@@ -817,7 +818,9 @@ static esp_err_t wifi_save_handler(httpd_req_t *req) {
     limits_obj["temp_inverter_max"] = atof(p("limit_temp_inverter").c_str());
     limits_obj["power_max"]         = atof(p("limit_power").c_str());
     limits_obj["auto_load_relay_on_run"] = (atoi(p("limit_auto_load_relay").c_str()) != 0);
+    limits_obj["auto_eco_on_run"]        = (atoi(p("limit_auto_eco").c_str()) != 0);
     limits_obj["choke_cold_start_temp"]  = atof(p("limit_choke_cold_start").c_str());
+    limits_obj["choke_release_s"]        = atol(p("limit_choke_release").c_str());
     JsonObject maint_int_obj = limits_obj["maint_interval"].to<JsonObject>();
     for (uint8_t i = 0; i < FLOG_MAINT_TYPES; i++) {
         // "limit_maint_interval_fuel_filter" is exactly 32 chars; keep the
@@ -841,6 +844,9 @@ static esp_err_t wifi_save_handler(httpd_req_t *req) {
     timing_obj["cooldown_temp_c"]          = atof(p("timing_cooldown_temp").c_str());
     timing_obj["cooldown_min_s"]           = atol(p("timing_cooldown_min").c_str());
     timing_obj["cooldown_max_s"]           = atol(p("timing_cooldown_max").c_str());
+    timing_obj["warmup_enabled"]           = (atoi(p("timing_warmup_enabled").c_str()) != 0);
+    timing_obj["warmup_temp_c"]            = atof(p("timing_warmup_temp").c_str());
+    timing_obj["warmup_max_s"]             = atol(p("timing_warmup_max").c_str());
 
     JsonObject battery_obj = doc["battery"].to<JsonObject>();
     battery_obj["threshold_start_charge_v"] = atof(p("bat_threshold_start_charge").c_str());
@@ -910,6 +916,13 @@ static esp_err_t mkdir_handler(httpd_req_t *req) {
     std::string vfs = std::string(FS_MOUNT_POINT) + dirPath;
     bool held = take_flash_guard();
     bool ok = mkdir(vfs.c_str(), 0775) == 0;
+    // An existing directory is success (upload_data.pl creates every
+    // directory on each run). FatFs reports EEXIST for a file of that name
+    // too, so the stat check keeps that case an error.
+    if (!ok && errno == EEXIST) {
+        struct stat st;
+        ok = stat(vfs.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    }
     give_flash_guard(held);
     if (!ok) return send_text(req, "500 Internal Server Error", "text/plain", "Failed to create directory");
     return send_text(req, "200 OK", "text/plain", "OK");

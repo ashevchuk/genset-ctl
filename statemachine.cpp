@@ -71,6 +71,9 @@ static unsigned long long loadOffTime = 0;
 static bool               stoppingToRetry = false;
 static bool               cooldownPending = false;
 static unsigned long long cooldownTime = 0;
+static bool               warmupPending = false;
+static bool               chokeByTemp = false;  // choke engaged by the cold-start temperature on this start
+static unsigned long long warmupTime = 0;
 static unsigned long long runningTime = 0;
 static bool     battery_dependency_forced = false;
 static uint32_t fuel_pump_last_rise_ms = 0;
@@ -552,6 +555,7 @@ bool switch_STATE_IDLE(void) {
 
   REG_SYNC_STATE();
 
+  chokeByTemp = false;
   startTry = 0;
   startTime = CURRENT_TIME;
   startRetryTime = CURRENT_TIME;
@@ -817,8 +821,56 @@ static uint16_t cooldown_left_s(void) {
   return left_s > UINT16_MAX ? UINT16_MAX : (uint16_t)left_s;
 }
 
+static uint16_t warmup_left_s(void) {
+  if (!warmupPending || !IS_CURRENT_STATE(STATE_RUNNING)) return 0;
+  unsigned long long max_ms  = (unsigned long long)g_timing_config.warmup_max_s * 1000;
+  unsigned long long elapsed = CURRENT_TIME - warmupTime;
+  if (elapsed >= max_ms) return 0;
+  unsigned long long left_s = (max_ms - elapsed + 999) / 1000;
+  return left_s > UINT16_MAX ? UINT16_MAX : (uint16_t)left_s;
+}
+
+// Ends the warm-up once the head is warm or warmup_max_s has passed. An
+// invalid head_temp never counts as warm, so a missing sensor waits the
+// full maximum. A load relay already switched on by hand ends it as well;
+// the relay is then left as the operator set it.
+static void warmup_check(void) {
+  if (!warmupPending) return;
+  portENTER_CRITICAL(&g_state_spinlock);
+  bool  valid = g_state.sensors.head_temp_valid;
+  float t     = g_state.sensors.head_temp;
+  portEXIT_CRITICAL(&g_state_spinlock);
+  unsigned long long elapsed = CURRENT_TIME - warmupTime;
+  uint8_t reason;
+  if (IS_REG_ON(REG_LOAD_RELAY)) {
+    reason = FLOG_WARMUP_MANUAL;
+  } else if (valid && t >= g_timing_config.warmup_temp_c) {
+    reason = FLOG_WARMUP_TEMP;
+  } else if (elapsed >= (unsigned long long)g_timing_config.warmup_max_s * 1000) {
+    reason = FLOG_WARMUP_TIMEOUT;
+  } else {
+    return;
+  }
+  warmupPending = false;
+  if (g_limits_config.auto_eco_on_run) {
+    REG_ON_STATE(REG_ECO_MODE);
+  }
+  if (reason != FLOG_WARMUP_MANUAL) {
+    REG_ON_STATE(REG_LOAD_RELAY);
+  }
+  REG_SYNC_STATE();
+  FramLogRecord r = {};
+  r.type = FLOG_EV_WARMUP_DONE;
+  r.d.warmup_done.reason = reason;
+  r.d.warmup_done.elapsed_s = (uint16_t)(elapsed / 1000 > UINT16_MAX ? UINT16_MAX : elapsed / 1000);
+  r.d.warmup_done.head_temp = t;
+  r.d.warmup_done.head_temp_valid = valid ? 1 : 0;
+  fram_log_event(&r);
+}
+
 // START/START_RETRY while cooling down: the engine is still running, so go
-// straight back to RUNNING (which restores ECO and the load relay) instead
+// straight back to RUNNING (which restores ECO and the load relay per their
+// auto_*_on_run settings) instead
 // of a new start sequence, and without counting a new start.
 static void cooldown_resume(uint8_t source) {
   FramLogRecord r = {};
@@ -1005,9 +1057,11 @@ bool switch_STATE_STARTING(void) {
       SDEBUG("[CHOKE] Cold start: head_temp=", dbg_fixed(head_temp, 1), " < ", dbg_fixed((double)g_limits_config.choke_cold_start_temp, 1), " — choke ON");
       choke_ensure_battery();
       REG_ON_STATE(REG_CHOKE);
+      chokeByTemp = true;
     } else {
       SDEBUG("[CHOKE] Warm start: head_temp=", dbg_fixed(head_temp, 1), " >= ", dbg_fixed((double)g_limits_config.choke_cold_start_temp, 1), " — choke OFF");
       REG_OFF_STATE(REG_CHOKE);
+      chokeByTemp = false;
     }
   }
   REG_OFF_STATE(REG_IGNITION);
@@ -1098,9 +1152,11 @@ bool switch_STATE_STARTING_RETRY_TRY(void) {
       SDEBUG("[CHOKE] Cold retry: head_temp=", dbg_fixed(head_temp, 1), " < ", dbg_fixed((double)g_limits_config.choke_cold_start_temp, 1), " — choke ON");
       choke_ensure_battery();
       REG_ON_STATE(REG_CHOKE);
+      chokeByTemp = true;
     } else {
       SDEBUG("[CHOKE] Warm retry: head_temp=", dbg_fixed(head_temp, 1), " >= ", dbg_fixed((double)g_limits_config.choke_cold_start_temp, 1), " — choke OFF");
       REG_OFF_STATE(REG_CHOKE);
+      chokeByTemp = false;
     }
   }
   REG_OFF_STATE(REG_IGNITION);
@@ -1188,12 +1244,23 @@ bool switch_STATE_RUNNING(void) {
   // while in this state, so drop its bookkeeping here rather than let it
   // go stale against the unconditional REG_BATT_FORCE-off above.
   battery_dependency_forced = false;
-  REG_ON_STATE(REG_ECO_MODE);
 
   // Configurable via /wifi-config: when disabled, leave REG_LOAD_RELAY
   // exactly as it already is instead of forcing it on.
-  if (g_limits_config.auto_load_relay_on_run) {
+  // A warm-up defers the automatic switch-on to warmup_check(). Not when
+  // resuming from COOLDOWN: the engine is hot, and an invalid head_temp
+  // would otherwise hold the load off for the whole warmup_max_s.
+  // CURRENT_STATE is still the state being left here.
+  warmupPending = g_limits_config.auto_load_relay_on_run &&
+                  g_timing_config.warmup_enabled &&
+                  !IS_CURRENT_STATE(STATE_COOLDOWN);
+  warmupTime = CURRENT_TIME;
+  if (g_limits_config.auto_load_relay_on_run && !warmupPending) {
     REG_ON_STATE(REG_LOAD_RELAY);
+  }
+  // ECO follows the load: with a warm-up it is switched on in warmup_check().
+  if (g_limits_config.auto_eco_on_run && !warmupPending) {
+    REG_ON_STATE(REG_ECO_MODE);
   }
 
   REG_SYNC_STATE();
@@ -1222,11 +1289,17 @@ bool process_STATE_RUNNING(void) {
   if (IS_REG_ON(REG_BATT_FORCE) && !choke_forced_battery && !battery_dependency_forced)
     REG_OFF(REG_BATT_FORCE);
 
-  if (CURRENT_TIME - startTime >= g_timing_config.start_time_ms) {
+  unsigned long long choke_hold_ms = (chokeByTemp && g_limits_config.choke_release_s > 0)
+      ? (unsigned long long)g_limits_config.choke_release_s * 1000
+      : g_timing_config.start_time_ms;
+  if (CURRENT_TIME - startTime >= choke_hold_ms) {
     if (IS_REG_ON(REG_CHOKE))
       REG_OFF(REG_CHOKE);
     choke_release_battery();
+    chokeByTemp = false;
   }
+
+  warmup_check();
 
   return true;
 }
@@ -1818,10 +1891,12 @@ void StateMachineTask(void *pvParameters) {
 
         // Update shared state
         uint16_t cooldown_left = cooldown_left_s();
+        uint16_t warmup_left = warmup_left_s();
         portENTER_CRITICAL(&g_state_spinlock);
         g_state.current_state = runtimeState;
         g_state.previous_state = prevState;
         g_state.cooldown_left_s = cooldown_left;
+        g_state.warmup_left_s = warmup_left;
         portEXIT_CRITICAL(&g_state_spinlock);
 
         // Feed watchdog

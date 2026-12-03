@@ -57,6 +57,19 @@ mqtt:
       icon: mdi:fan-clock
       device: *gen_ctl_device
 
+    # Upper bound: the warm-up also ends early once the head has warmed up.
+    # Nonzero only while "running" still holds the load relay off.
+    - name: "Generator Warm-up Left"
+      unique_id: gen_ctl_warmup_left
+      default_entity_id: sensor.gen_ctl_warmup_left
+      state_topic: "gen-ctl/state"
+      value_template: "{{ value_json.warmup_left | default(0) }}"
+      unit_of_measurement: "s"
+      device_class: duration
+      expire_after: 30
+      icon: mdi:thermometer-chevron-up
+      device: *gen_ctl_device
+
     - name: "Generator RPM"
       unique_id: gen_ctl_rpm
       default_entity_id: sensor.gen_ctl_rpm

@@ -123,7 +123,9 @@ LimitsConfig_t g_limits_config = {
     .temp_inverter_max       = 0.0f,
     .power_max               = 0.0f,
     .auto_load_relay_on_run  = true,  // matches the pre-existing unconditional behavior
+    .auto_eco_on_run         = true,  // matches the pre-existing unconditional behavior
     .choke_cold_start_temp   = 5.0f,  // matches the old hardcoded CHOKE_COLD_START_TEMP default
+    .choke_release_s         = 0,     // 0 = release after start_time_ms, the pre-existing behavior
     .maint_interval_hours    = {0.0f},
 };
 
@@ -484,6 +486,7 @@ SharedState_t g_state = {
     .current_state = STATE_INIT,
     .previous_state = STATE_INIT,
     .state_entry_time = 0,
+    .warmup_left_s = 0,
     .sensors = {0},
     .power = {0},
     .shift_reg_inputs = 0,
@@ -1044,12 +1047,14 @@ static void setup_wifi_config(void) {
                   g_mqtt_config.host, g_mqtt_config.port,
                   g_mqtt_config.topic_prefix);
     limits_config_load(wifiDoc);
-    SLOG_PRINTF("Limits (0=off): air=%.1fC oil=%.1fC engine=%.1fC inverter=%.1fC power=%.0fW auto_load_relay=%s choke_cold_start=%.1fC\n",
+    SLOG_PRINTF("Limits (0=off): air=%.1fC oil=%.1fC engine=%.1fC inverter=%.1fC power=%.0fW auto_load_relay=%s auto_eco=%s choke_cold_start=%.1fC choke_release=%lus\n",
                   g_limits_config.temp_air_max, g_limits_config.temp_oil_max,
                   g_limits_config.temp_engine_max, g_limits_config.temp_inverter_max,
                   g_limits_config.power_max,
                   g_limits_config.auto_load_relay_on_run ? "on" : "off",
-                  g_limits_config.choke_cold_start_temp);
+                  g_limits_config.auto_eco_on_run ? "on" : "off",
+                  g_limits_config.choke_cold_start_temp,
+                  (unsigned long)g_limits_config.choke_release_s);
     timing_config_load(wifiDoc);
     SLOG_PRINTF("Timing: max_start_try=%u start_check=%ums start=%ums start_retry=%ums stopping=%ums running=%ums load_relay_delay=%ums after_run=%ums\n",
                   g_timing_config.max_start_try, g_timing_config.start_time_check_ms,

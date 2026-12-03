@@ -190,6 +190,7 @@ typedef struct {
     volatile state previous_state;
     volatile uint32_t state_entry_time;
     volatile uint16_t cooldown_left_s;  // seconds until STATE_COOLDOWN's max_s cap; 0 outside it
+    volatile uint16_t warmup_left_s;    // seconds until the warm-up's max_s cap while RUNNING waits to connect the load; 0 otherwise
 
     // Latest sensor data
     SensorData_t sensors;
@@ -226,7 +227,9 @@ struct LimitsConfig_t {
     float temp_inverter_max;
     float power_max;              // active power, W — 0 disables
     bool  auto_load_relay_on_run; // force REG_LOAD_RELAY on when entering STATE_RUNNING
+    bool  auto_eco_on_run;        // force REG_ECO_MODE on when entering STATE_RUNNING (after the warm-up, if one runs)
     float choke_cold_start_temp;  // engine head temp (°C, may be negative) below which choke engages during start
+    uint32_t choke_release_s;     // seconds into STATE_RUNNING to release a temperature-engaged choke; 0 = start_time_ms
     // Engine-hours interval per FLOG_MAINT_* subtype (see fram_log.h) after
     // which that maintenance item is considered overdue — compared against
     // FramMetrics.maint_seconds/[i] via fram_metrics_json()'s "due" field

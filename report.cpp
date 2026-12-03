@@ -253,6 +253,7 @@ void ReportTask(void *pvParameters) {
             uint16_t outputs;
             state cur_state;
             uint16_t cooldown_left;
+            uint16_t warmup_left;
 
             portENTER_CRITICAL(&g_state_spinlock);
             sensors = g_state.sensors;
@@ -261,6 +262,7 @@ void ReportTask(void *pvParameters) {
             outputs = g_state.shift_reg_outputs;
             cur_state = g_state.current_state;
             cooldown_left = g_state.cooldown_left_s;
+            warmup_left = g_state.warmup_left_s;
             portEXIT_CRITICAL(&g_state_spinlock);
 
             // Build JSON using ArduinoJson
@@ -287,10 +289,15 @@ void ReportTask(void *pvParameters) {
             val["STATE"] = state_name(cur_state);
             // STATE_TEXT is for display as-is (web status card); COOLDOWN_LEFT
             // is the upper bound, cooldown can end earlier once the head cools.
+            // WARMUP_LEFT likewise: nonzero while RUNNING still holds the load
+            // off, and the warm-up can end earlier once the head warms up.
             val["COOLDOWN_LEFT"] = cooldown_left;
+            val["WARMUP_LEFT"] = warmup_left;
             static char state_text_buf[40];
             if (cur_state == STATE_COOLDOWN) {
                 snprintf(state_text_buf, sizeof(state_text_buf), "cooldown (max %us)", (unsigned)cooldown_left);
+            } else if (cur_state == STATE_RUNNING && warmup_left > 0) {
+                snprintf(state_text_buf, sizeof(state_text_buf), "warm-up (max %us)", (unsigned)warmup_left);
             } else {
                 snprintf(state_text_buf, sizeof(state_text_buf), "%s", state_name(cur_state));
             }

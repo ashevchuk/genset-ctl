@@ -120,6 +120,7 @@ Published **every 5 seconds** or **immediately on generator state change**. Payl
 | `state_id` | int | Numeric state ID (enum value) |
 | `is_running` | 0/1 | `1` when state is `running` (`STATE_RUNNING`); `0` during `cooldown`, although the engine is still running |
 | `cooldown_left` | int | Seconds until the cooldown cap (`timing.cooldown_max_s`) while state is `cooldown`, else `0`. An upper bound: cooldown ends earlier once the head temperature is at or below `timing.cooldown_temp_c` |
+| `warmup_left` | int | Seconds until the warm-up cap (`timing.warmup_max_s`) while state is `running` and the load relay is still held off for the warm-up, else `0`. An upper bound: the warm-up ends earlier once the head temperature reaches `timing.warmup_temp_c` |
 | `rpm` | int | Engine RPM (PCNT tachometer, smoothed) |
 | `freq` | float | AC output frequency, Hz (MCP39F511A power meter) |
 | `bat_v` | float | Battery voltage, V (INA233 / ADC) |
@@ -163,6 +164,10 @@ Published **every 5 seconds** or **immediately on generator state change**. Payl
 
 **Cooldown** (`timing.cooldown_*` in `/wifi.json`, off by default): a stop from `running` that is not a safety stop goes `stopping` (load off, ~500 ms) → `cooldown` → `stopping`, provided the head temperature is above `cooldown_temp_c`. The engine runs with load relay and ECO off for at least `cooldown_min_s`, then until the head is at or below `cooldown_temp_c` (with no head reading, until `cooldown_max_s`), and never longer than `cooldown_max_s`. During `cooldown`: a second `stop` stops at once; `start`/`start_retry` returns to `running` (load relay back per `limits.auto_load_relay_on_run`, no new `start_ok`) and logs `cooldown_cancel`; a protection input, a temperature limit or the engine dying stops at once and is logged as `emergency_stop`.
 
+**Warm-up** (`timing.warmup_*` in `/wifi.json`, off by default, only with `limits.auto_load_relay_on_run`): the state is `running` (`is_running` 1, engine hours counting) but the automatic load relay switch-on (and ECO with `limits.auto_eco_on_run`) is deferred until the head temperature reaches `warmup_temp_c` or `warmup_max_s` runs out. Without a valid head reading the full `warmup_max_s` is waited. Switching the load relay on by hand (`reg_load_relay`) ends the warm-up. Returning to `running` from `cooldown` skips it. The end is logged as `warmup_done`.
+
+**ECO and choke** (`limits.*` in `/wifi.json`): `auto_eco_on_run` (default `true`) switches ECO on when `running` is reached, or at the end of a warm-up. `choke_release_s` (default `0` = after `timing.start_time_ms`, as before) sets how long into `running` a choke engaged by the cold-start temperature (`choke_cold_start_temp`) stays on; a choke switched on by hand is released after `timing.start_time_ms`.
+
 ---
 
 ## Event Topic (published by controller)
@@ -176,7 +181,7 @@ Every record written to the FRAM event journal is mirrored here (QoS 0, retain `
  "attempts":1,"detected":0,"head_temp":21.5,"bat_v":12.61,"crank_ms":2450}
 ```
 
-Event `type` values: `boot`, `time_sync`, `start_request`, `start_ok`, `start_fail`, `stop_request`, `stopped` (`cooldown_s`: length of the cooldown run before it, 0 if none), `cooldown_cancel` (`source`, `elapsed_s`, `head_temp`), `emergency_stop` (reason: `oil`/`overheat`/`overload`/`stalled`), `charge_start`, `charge_stop` (reason: `threshold`/`psu_lost`/`manual`/`engine_start`), `error`, `task_wdt`, `fw_update`, `i2c_stuck`, `sensor_fail`, `maintenance`.
+Event `type` values: `boot`, `time_sync`, `start_request`, `start_ok`, `start_fail`, `stop_request`, `stopped` (`cooldown_s`: length of the cooldown run before it, 0 if none), `cooldown_cancel` (`source`, `elapsed_s`, `head_temp`), `warmup_done` (`reason`: `temp`/`timeout`/`manual`, `elapsed_s`, `head_temp` only when the reading was valid), `emergency_stop` (reason: `oil`/`overheat`/`overload`/`stalled`), `charge_start`, `charge_stop` (reason: `threshold`/`psu_lost`/`manual`/`engine_start`), `error`, `task_wdt`, `fw_update`, `i2c_stuck`, `sensor_fail`, `maintenance`.
 
 `boot` is logged once at the start of every `setup()`, before anything else can fail — `reset_reason` is the raw `esp_reset_reason_t` value (`esp_reset_reason()`, cast to `uint8_t`): `0`=unknown, `1`=power-on, `2`=external pin, `3`=`esp_restart()`/clean software reboot (what a normal OTA reboot reports), `4`=panic/crash (`abort()`, an uncaught exception, an `ESP_ERROR_CHECK()` failure, ...), `5`=interrupt watchdog, `6`=task watchdog, `7`=other watchdog, `8`=deep-sleep wake, `9`=brownout — see `resetReasonName()` in the `.ino` for the same mapping to human-readable names (used in the OLED status screen, not this journal). `4` (panic) here is the fastest way to notice something aborted on the previous boot even without a `task_wdt` record (e.g. an `ESP_ERROR_CHECK()` failure, which isn't a watchdog trip and gets no `task_wdt` record of its own) — cross-check against `GET /coredump`/`decode_crash.sh` for the actual backtrace:
 

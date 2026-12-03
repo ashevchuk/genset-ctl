@@ -29,6 +29,9 @@ TimingConfig_t g_timing_config = {
     .cooldown_temp_c          = 140.0f,
     .cooldown_min_s           = 30,
     .cooldown_max_s           = 90,
+    .warmup_enabled           = false,
+    .warmup_temp_c            = 25.0f,
+    .warmup_max_s             = 60,
 };
 
 BatteryConfig_t g_battery_config = {
@@ -74,7 +77,9 @@ void limits_config_load(const JsonDocument &doc) {
     g_limits_config.temp_inverter_max = lim["temp_inverter_max"] | 0.0f;
     g_limits_config.power_max         = lim["power_max"]         | 0.0f;
     g_limits_config.auto_load_relay_on_run = lim["auto_load_relay_on_run"] | true;
+    g_limits_config.auto_eco_on_run        = lim["auto_eco_on_run"]        | true;
     g_limits_config.choke_cold_start_temp  = lim["choke_cold_start_temp"]  | 5.0f;
+    g_limits_config.choke_release_s        = lim["choke_release_s"]        | 0;
     JsonObjectConst maint_int = lim["maint_interval"];
     for (uint8_t i = 0; i < FLOG_MAINT_TYPES; i++) {
         g_limits_config.maint_interval_hours[i] =
@@ -98,6 +103,9 @@ void timing_config_load(const JsonDocument &doc) {
     g_timing_config.cooldown_temp_c          = t["cooldown_temp_c"]          | 140.0f;
     g_timing_config.cooldown_min_s           = t["cooldown_min_s"]           | 30;
     g_timing_config.cooldown_max_s           = t["cooldown_max_s"]           | 90;
+    g_timing_config.warmup_enabled           = t["warmup_enabled"]           | false;
+    g_timing_config.warmup_temp_c            = t["warmup_temp_c"]            | 25.0f;
+    g_timing_config.warmup_max_s             = t["warmup_max_s"]             | 60;
 }
 
 // Load battery voltage-threshold / read-period config from wifi.json document.

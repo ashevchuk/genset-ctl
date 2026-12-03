@@ -42,6 +42,7 @@ enum : uint8_t {
     FLOG_EV_STOPPED        = 14,
     FLOG_EV_EMERGENCY_STOP = 15,
     FLOG_EV_COOLDOWN_CANCEL = 16,  // START during STATE_COOLDOWN put the load back on
+    FLOG_EV_WARMUP_DONE    = 17,   // warm-up in RUNNING ended (FLOG_WARMUP_*), load relay connected
 
     FLOG_EV_CHARGE_START   = 20,
     FLOG_EV_CHARGE_STOP    = 21,
@@ -85,6 +86,13 @@ enum : uint8_t {
     FLOG_CHG_ENGINE_START,
 };
 
+// Warm-up end reasons (FLOG_EV_WARMUP_DONE)
+enum : uint8_t {
+    FLOG_WARMUP_TEMP = 0,    // head_temp reached warmup_temp_c
+    FLOG_WARMUP_TIMEOUT,     // warmup_max_s elapsed first (also the invalid-sensor case)
+    FLOG_WARMUP_MANUAL,      // load relay switched on by hand during the warm-up
+};
+
 // Sensor IDs for FLOG_EV_SENSOR_FAIL (see i2c_read_sensors())
 enum : uint8_t {
     FLOG_SENSOR_MCP9600 = 0,
@@ -123,6 +131,8 @@ typedef struct __attribute__((packed)) {
         struct __attribute__((packed)) { uint32_t run_seconds; float head_temp; float fuel_l;
                                           uint16_t cooldown_s; } stopped;               // cooldown_s: 0 on records older than STATE_COOLDOWN
         struct __attribute__((packed)) { uint8_t source; uint16_t elapsed_s; float head_temp; } cooldown_cancel;
+        struct __attribute__((packed)) { uint8_t reason; uint16_t elapsed_s; float head_temp;
+                                          uint8_t head_temp_valid; } warmup_done;      // reason: FLOG_WARMUP_*
         struct __attribute__((packed)) { uint8_t reason; uint8_t inputs;                 // raw 74HC165 snapshot
                                           float head_temp; uint32_t run_seconds; } emergency;
         struct __attribute__((packed)) { float bat_v; uint8_t auto_started; } charge_start;

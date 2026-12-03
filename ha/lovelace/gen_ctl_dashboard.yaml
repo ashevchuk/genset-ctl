@@ -26,6 +26,15 @@ views:
             row:
               entity: sensor.gen_ctl_cooldown_left
               name: Cooldown left (max)
+          - type: conditional
+            conditions:
+              - entity: sensor.gen_ctl_state
+                state: running
+              - entity: sensor.gen_ctl_warmup_left
+                state_not: "0"
+            row:
+              entity: sensor.gen_ctl_warmup_left
+              name: Warm-up left (max)
           - entity: binary_sensor.gen_ctl_running
             name: Running
           - entity: button.gen_ctl_start

@@ -307,6 +307,7 @@ void ReportTask(void *pvParameters) {
             val["ADC0_2"] = serialized(ws_fmt_num(adc_1_2.get(), 1));
             val["ADC0_3"] = serialized(ws_fmt_num(adc_1_3.get(), 1));
             val["ADC1_0"] = serialized(ws_fmt_num(fuel_level_from_adc(adc_2_0.get()), 1));
+            val["FUEL_MV"] = serialized(ws_fmt_num(adc_2_0.get(), 0));
             val["ADC1_1"] = serialized(ws_fmt_num(adc_2_1.get(), 1));
             val["ADC1_2"] = serialized(ws_fmt_num(adc_2_2.get() / 1000, 2));
             val["HEAD_TEMP"] = serialized(ws_fmt_num(sensors.head_temp, 1));
